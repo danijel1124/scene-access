@@ -64,10 +64,10 @@ def test_chosen_tools_survive_back_and_are_passed_to_chat_start(tmp_path, monkey
     monkeypatch.setattr(frame, "_video_to_send", lambda *args, **kwargs: next(results))
     monkeypatch.setattr(frame, "_download_dir", lambda: tmp_path)
     monkeypatch.setattr(frame, "_download_with_progress", lambda *args: (source, "Video", {}))
-    monkeypatch.setattr(frame, "_choose_youtube_video", lambda url, folder: (url, None))
+    monkeypatch.setattr(frame, "_choose_online_video", lambda url, folder: (url, None))
     monkeypatch.setattr(frame, "_start_chat", lambda *args, **kwargs: started.append(kwargs))
     try:
-        (frame.new_from_youtube if online else frame.new_from_local_file)()
+        (frame.new_from_url if online else frame.new_from_local_file)()
         # All tools at first; back from the size question, the deselected tools stay deselected.
         assert len(shown) == 2 and shown[0] and shown[1] == ()
         assert started[0]["tools"] == ()
@@ -86,16 +86,16 @@ def test_new_video_chat_menu_runs_the_chosen_entry(tmp_path, monkeypatch):
     frame = app.ChatWindows().show_list()
     calls = []
     monkeypatch.setattr(frame, "new_from_local_file", lambda: calls.append("local"))
-    monkeypatch.setattr(frame, "new_from_youtube", lambda: calls.append("youtube"))
+    monkeypatch.setattr(frame, "new_from_url", lambda: calls.append("url"))
     try:
-        for position, expected in ((0, "local"), (1, "youtube")):
+        for position, expected in ((0, "local"), (1, "url")):
             monkeypatch.setattr(frame.new_button, "GetPopupMenuSelectionFromUser",
                                 lambda menu, _pos, p=position: menu.FindItemByPosition(p).GetId())
             frame.on_new(None)
             assert calls[-1] == expected
         monkeypatch.setattr(frame.new_button, "GetPopupMenuSelectionFromUser", lambda _menu, _pos: wx.ID_NONE)
         frame.on_new(None)
-        assert calls == ["local", "youtube"]
+        assert calls == ["local", "url"]
     finally:
         frame.Destroy()
         wx_app.Destroy()
@@ -206,13 +206,13 @@ def run_youtube_chat(tmp_path, monkeypatch, sizes, choices):
                             lambda online, previous=None: asked.append(previous) or ("Describe it.", ""))
         monkeypatch.setattr(frame, "_download_dir", lambda: tmp_path)
         monkeypatch.setattr(frame, "_download_with_progress", download)
-        monkeypatch.setattr(frame, "_choose_youtube_video", lambda url, folder: (url, None))
+        monkeypatch.setattr(frame, "_choose_online_video", lambda url, folder: (url, None))
         monkeypatch.setattr(new_chat, "video_height", lambda path: downloads[-1])
         monkeypatch.setattr(new_chat, "SizeDialog", fake_size_dialog(choices, calls))
         monkeypatch.setattr(frame, "_start_chat",
                             lambda path, title, *start, **options: started.append((path, options)))
         frame.config = replace(frame.config, youtube_max_height=480)
-        frame.new_from_youtube()
+        frame.new_from_url()
         return downloads, calls, started, asked
     finally:
         frame.Destroy()

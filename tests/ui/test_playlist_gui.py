@@ -39,7 +39,7 @@ def test_cached_file_metadata_failure_warns_but_cancel_stops_selection(tmp_path,
 
     monkeypatch.setattr(new_chat.wx, 'SingleChoiceDialog', Choice)
     monkeypatch.setattr(new_chat.wx, 'MessageBox', lambda message, *a: messages.append(message))
-    result = Harness()._choose_youtube_video('playlist', tmp_path)
+    result = Harness()._choose_online_video('playlist', tmp_path)
     if cancel:
         assert result is None and not messages
     else:
@@ -76,14 +76,14 @@ def test_advanced_quality_change_replaces_cached_file_only_when_requested(tmp_pa
         return path, 'Video', {}
 
     monkeypatch.setattr(new_chat.wx, 'TextEntryDialog', LinkDialog)
-    monkeypatch.setattr(frame, '_choose_youtube_video', lambda url, folder: (url, (source, 'Video', {})))
+    monkeypatch.setattr(frame, '_choose_online_video', lambda url, folder: (url, (source, 'Video', {})))
     monkeypatch.setattr(frame, '_download_dir', lambda: tmp_path)
     monkeypatch.setattr(frame, '_ask_first_question', ask)
     monkeypatch.setattr(frame, '_download_with_progress', download)
     monkeypatch.setattr(new_chat, 'video_height', lambda _: 480)
     monkeypatch.setattr(frame, '_send', lambda *a, **kw: None)
     try:
-        frame.new_from_youtube()
+        frame.new_from_url()
         assert calls == ([] if requested_height == 480 else [requested_height])
         expected = source if requested_height == 480 else tmp_path/f'new{requested_height}.mp4'
         assert Path(frame.current.source_path) == expected
@@ -151,7 +151,7 @@ def test_playlist_hides_existing_chats_reuses_orphans_and_downloads_only_selecte
     monkeypatch.setattr(new_chat, 'video_height', lambda _: 480)
     monkeypatch.setattr(frame, '_send', lambda *a, **kw: sent.append(frame.current.id))
     try:
-        frame.new_from_youtube()
+        frame.new_from_url()
         assert len(labels) == 2 and not any('Hidden' in label for label in labels)
         assert 'file present, create chat' in labels[0]
         if selection is None:

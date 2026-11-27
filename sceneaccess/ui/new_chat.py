@@ -1,6 +1,7 @@
-"""Starting a video chat: from a local file or YouTube, with the start dialog, the video size question,
-shrinking, the download and the YouTube sign-in. Mixed into the chat list (chat_list.ChatListFrame), whose
-dialogs start a chat, and into the chat windows (chat_window.ChatFrame), in which the chat then starts."""
+"""Starting a video chat: from a local file or a link to a site yt-dlp supports, YouTube among them, with the start
+dialog, the video size question, shrinking, the download and the YouTube sign-in. Mixed into the chat list
+(chat_list.ChatListFrame), whose dialogs start a chat, and into the chat windows (chat_window.ChatFrame), in which
+the chat then starts."""
 
 from __future__ import annotations
 
@@ -71,14 +72,14 @@ class NewChatMixin:
         menu = wx.Menu()
         # Read the IDs now: after menu.Destroy() the items are freed and GetId() returns garbage.
         local = menu.Append(wx.ID_ANY, "Start chat from local file").GetId()
-        youtube = menu.Append(wx.ID_ANY, "Start chat from YouTube").GetId()
+        online = menu.Append(wx.ID_ANY, "Start chat from URL").GetId()
         # Returns the chosen ID once the menu has closed, so the next dialog does not open from inside it.
         chosen = self.new_button.GetPopupMenuSelectionFromUser(menu, (0, self.new_button.GetSize().height))
         menu.Destroy()
         if chosen == local:
             self.new_from_local_file()
-        elif chosen == youtube:
-            self.new_from_youtube()
+        elif chosen == online:
+            self.new_from_url()
 
     def new_from_local_file(self) -> None:
         with wx.FileDialog(self, "Choose a local video", wildcard=VIDEO_FILES,
@@ -98,8 +99,10 @@ class NewChatMixin:
             self._start_chat(source, source.name, *start[:2], sent_video=sent,
                              tools=start[2] if len(start) > 2 else None)
 
-    def new_from_youtube(self) -> None:
-        with wx.TextEntryDialog(self, "YouTube link:", "Start chat from YouTube", url_from_clipboard()) as dialog:
+    def new_from_url(self) -> None:
+        # Any site yt-dlp supports, not only YouTube.
+        with wx.TextEntryDialog(self, "Link to the video or playlist:", "Start chat from URL",
+                                url_from_clipboard()) as dialog:
             if dialog.ShowModal() != wx.ID_OK:
                 return
             url = dialog.GetValue().strip()
@@ -108,7 +111,7 @@ class NewChatMixin:
         target_dir = self._download_dir()
         if target_dir is None:
             return
-        selected = self._choose_youtube_video(url, target_dir)
+        selected = self._choose_online_video(url, target_dir)
         if selected is None:
             return
         url, downloaded = selected
@@ -157,7 +160,7 @@ class NewChatMixin:
             self._start_chat(path, title, *start[:2], source_url=url, video_info=info, sent_video=sent,
                              tools=start[2] if len(start) > 2 else None)
 
-    def _choose_youtube_video(self, url: str, target_dir: Path) -> tuple[str, tuple | None] | None:
+    def _choose_online_video(self, url: str, target_dir: Path) -> tuple[str, tuple | None] | None:
         """List metadata first; select one video and reuse an existing completed file."""
         lookup = partial(youtube_sources.list_video_choices,
                          filename_fields=self.config.filename_fields,
@@ -320,7 +323,7 @@ class NewChatMixin:
         message = f"Downloading the video (up to {max_height}p) to {target_dir}"
         # The native Windows progress dialog runs in its own thread and may not get the focus, so a screen
         # reader does not announce it until it closes. The generic one is a normal dialog on the main thread.
-        with wx.GenericProgressDialog("Downloading from YouTube", message, maximum=100, parent=self,
+        with wx.GenericProgressDialog("Downloading the video", message, maximum=100, parent=self,
                                       style=wx.PD_APP_MODAL | wx.PD_CAN_ABORT | wx.PD_ELAPSED_TIME) as dialog:
             while not state["done"]:
                 # Video and audio are separate downloads, so the percentage restarts once.
@@ -363,7 +366,7 @@ class NewChatMixin:
         thread = threading.Thread(target=worker, daemon=True)
         thread.start()
         try:
-            with wx.GenericProgressDialog('YouTube lookup', 'Looking up video information…', parent=self,
+            with wx.GenericProgressDialog('Video lookup', 'Looking up video information…', parent=self,
                                           style=wx.PD_APP_MODAL | wx.PD_CAN_ABORT | wx.PD_AUTO_HIDE) as dialog:
                 while not state['done']:
                     keep_going, _skip = dialog.Pulse()

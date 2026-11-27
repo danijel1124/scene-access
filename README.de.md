@@ -9,7 +9,7 @@ SceneAccess ist ein natives, zugängliches Werkzeug für Gespräche über Videos
 SceneAccess startet mit seinem Hauptfenster, der Liste **Recent video chats**. **Enter** oder ein Doppelklick auf einen Chat öffnet ihn in einem eigenen Chatfenster; Blättern mit den Pfeiltasten öffnet nichts.
 
 1. Im Hauptfenster **Settings** öffnen, den **Anbieter für neue Chats** wählen und OpenRouter-Modell und API-Key oder die Adresse des eigenen llama.cpp-Servers eintragen (siehe [Eigener llama.cpp-Server](#eigener-llamacpp-server)).
-2. Im Hauptfenster **New video chat** wählen, dann **Start chat from local file**, um eine lokale `.mp4`, `.webm` oder `.mov` auszuwählen, oder **Start chat from YouTube**, um einen Link einzugeben. Ein kopierter Link wird automatisch vorgeschlagen.
+2. Im Hauptfenster **New video chat** wählen, dann **Start chat from local file**, um eine lokale `.mp4`, `.webm` oder `.mov` auszuwählen, oder **Start chat from URL**, um einen Link zu einem Video oder einer Playlist einzugeben, auf YouTube oder einer anderen Seite, die yt-dlp unterstützt. Ein kopierter Link wird automatisch vorgeschlagen.
 3. Die erste Frage eingeben und ein **Prompt-Profil** wählen. **Enter** startet den Chat in einem neuen Chatfenster, **Umschalt+Enter** fügt einen Zeilenumbruch ein.
 4. Folgefragen im Eingabefeld des Chatfensters stellen. **Enter** sendet die Frage, **Umschalt+Enter** fügt einen Zeilenumbruch ein.
 
