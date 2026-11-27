@@ -23,10 +23,10 @@ MIB = 1024 * 1024
 
 
 def length(duration, *, cap=0, bytes_per_second=0.1 * MIB, context=65536, tokens_per_second=100.0,
-           model="qwen.gguf", hears=False, whole_bytes=0):
+           model="qwen.gguf", hears=False, whole_bytes=0, sharp_seconds=0.0):
     return section_length.section_length(duration, cap=cap, bytes_per_second=bytes_per_second, context=context,
                                          tokens_per_second=tokens_per_second, model=model, hears=hears,
-                                         whole_bytes=whole_bytes)
+                                         whole_bytes=whole_bytes, sharp_seconds=sharp_seconds)
 
 
 def test_a_video_that_fits_one_request_goes_whole():
@@ -113,31 +113,55 @@ def _session(tmp_path: Path, seconds: int = 0, **fields):
 
 
 class Server:
-    """Answers with prompt tokens: 20 for the text, 50 per second more with the video."""
-    def __init__(self):
+    """Answers with prompt tokens: 20 for the text, and for the videos in turn those given, by default 50 per
+    second of the 10-second and the 30-second sample, so no budget."""
+    def __init__(self, video_tokens=(500, 1500)):
         self.requests = []
+        self.video_tokens = list(video_tokens)
 
     def run_turn(self, session, messages, run_tool, on_event=None, routing=None, **kwargs):
         self.requests.append({"messages": messages, "routing": routing, "tools": session.tools, **kwargs})
         video = any(part.get("type") == "video_url" for part in messages[0]["content"])
-        return Turn(entries=[], completion=Completion("", "m", 20 + (500 if video else 0), None, None))
+        return Turn(entries=[], completion=Completion("", "m", 20 + (self.video_tokens.pop(0) if video else 0),
+                                                      None, None))
 
 
-def test_the_sample_is_ten_seconds_cut_like_a_section_with_a_one_token_answer_and_no_thinking(tmp_path):
+def test_the_samples_are_cut_like_a_section_with_a_one_token_answer_and_no_thinking(tmp_path):
     session = _session(tmp_path)
     server, steps = Server(), []
-    bytes_per_second, tokens_per_second = measure(server, session, 30.0, on_event=lambda *step: steps.append(step))
+    bytes_per_second, tokens_per_second, sharp = measure(server, session, 30.0,
+                                                         on_event=lambda *step: steps.append(step))
     assert steps == [("measure", MEASURING)]
-    assert tokens_per_second == 50.0 and bytes_per_second > 0
-    with_video, text_alone = server.requests
-    assert with_video["messages"][0]["content"][0]["type"] == "video_url"
+    assert tokens_per_second == 50.0 and bytes_per_second > 0 and sharp == 0.0
+    text_alone, short, long = server.requests
     assert [part["type"] for part in text_alone["messages"][0]["content"]] == ["text"]
+    assert short["messages"][0]["content"][0]["type"] == long["messages"][0]["content"][0]["type"] == "video_url"
+    assert len(long["messages"][0]["content"][0]["video_url"]["url"]) > len(
+        short["messages"][0]["content"][0]["video_url"]["url"])
     for request in server.requests:
         assert request["routing"] == {"max_tokens": 1, "chat_template_kwargs": {"enable_thinking": False},
                                       "cache_prompt": False}
         assert request["tools"] == [] and request["max_tool_rounds"] == 0
     # Nothing of the sample stays beside the chat.
     assert not [path for path in session.directory.iterdir() if "sample" in path.name]
+
+
+def test_a_long_sample_that_takes_hardly_more_tokens_shows_how_long_pictures_stay_full_size(tmp_path):
+    # As Qwen 3.5 on llama.cpp: 50 tokens per second at full size, but 600 for the 30 seconds, smaller pictures.
+    session = _session(tmp_path)
+    assert measure(Server((500, 600)), session, 30.0)[2] == 12.0
+
+
+def test_no_long_sample_where_the_other_limits_allow_less_than_twice_the_short_one(tmp_path):
+    # As Gemma 4 with sound, at most 30 seconds by its model card: only the text and the short sample are sent.
+    server = Server()
+    assert measure(server, _session(tmp_path), 30.0, bound=lambda _bytes, _tokens: 19.0)[2] == 0.0
+    assert len(server.requests) == 2
+
+
+def test_sections_stay_short_enough_for_full_size_pictures():
+    assert length(713, sharp_seconds=29.8) == 29
+    assert length(20, sharp_seconds=29.8) == 0
 
 
 def test_the_length_comes_from_the_measurement_and_the_servers_context(tmp_path, monkeypatch):
