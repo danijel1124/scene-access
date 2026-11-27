@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
 
@@ -349,45 +350,67 @@ class SettingsDialog(wx.Dialog):
         self.catalog = catalog
         form = wx.FlexGridSizer(0, 2, 8, 8)
         form.AddGrowableCol(1, 1)
-        self.provider = wx.Choice(self, choices=[PROVIDER_LABELS[provider] for provider in PROVIDERS])
+
+        def labeled(label: str, control: Callable[[], wx.Window]) -> wx.Window:
+            """A row of the form: the label, then the control, made in this order. On Windows a screen reader
+            names a control after the window made right before it; moving it later changes only the Tab order."""
+            text = wx.StaticText(self, label=label)
+            made = control()
+            # The window name too, for tools that read it rather than the text before.
+            made.SetName(label)
+            form.Add(text, 0, wx.ALIGN_CENTER_VERTICAL)
+            form.Add(made, 1, wx.EXPAND)
+            return made
+
+        self.provider = labeled("Provider for new chats", lambda: wx.Choice(
+            self, choices=[PROVIDER_LABELS[provider] for provider in PROVIDERS]))
         self.provider.SetSelection(PROVIDERS.index(config.provider))
-        self.model = wx.TextCtrl(self, value=config.model)
-        self.api_key = wx.TextCtrl(self, value=config.api_key, style=wx.TE_PASSWORD)
-        self.llama_cpp_url = wx.TextCtrl(self, value=config.llama_cpp_url)
-        self.llama_cpp_model = wx.TextCtrl(self, value=config.llama_cpp_model)
-        self.llama_cpp_api_key = wx.TextCtrl(self, value=config.llama_cpp_api_key, style=wx.TE_PASSWORD)
-        sections_label = "llama.cpp: describe longer videos in sections of at most this many seconds (0 = whole video)"
-        self.llama_cpp_sections = wx.TextCtrl(self, value=str(config.llama_cpp_section_seconds), name=sections_label)
-        reviewer_label = ("Sections: OpenRouter model that checks each section's description, gets only text "
-                          "(empty = the chat's own model)")
-        self.section_reviewer = wx.TextCtrl(self, value=config.section_reviewer_model, name=reviewer_label)
-        tool_rounds_label = "Maximum tool rounds per answer (0 disables tools)"
-        # A text field avoids the platform-dependent upper bound of a native spin control.
-        self.max_tool_rounds = wx.TextCtrl(self, value=str(config.max_tool_rounds), name=tool_rounds_label)
+        self.model = labeled("OpenRouter model", lambda: wx.TextCtrl(self, value=config.model))
+        self.api_key = labeled("OpenRouter API key",
+                               lambda: wx.TextCtrl(self, value=config.api_key, style=wx.TE_PASSWORD))
+        self.llama_cpp_url = labeled("llama.cpp server URL, e.g. http://host:8080/v1/chat/completions",
+                                     lambda: wx.TextCtrl(self, value=config.llama_cpp_url))
+        self.llama_cpp_model = labeled("llama.cpp model (optional)",
+                                       lambda: wx.TextCtrl(self, value=config.llama_cpp_model))
+        self.llama_cpp_api_key = labeled("llama.cpp API key (optional)", lambda: wx.TextCtrl(
+            self, value=config.llama_cpp_api_key, style=wx.TE_PASSWORD))
+        self.llama_cpp_sections = labeled(
+            "llama.cpp: describe longer videos in sections of at most this many seconds (0 = whole video)",
+            lambda: wx.TextCtrl(self, value=str(config.llama_cpp_section_seconds)))
+        self.section_reviewer = labeled(
+            "Sections: OpenRouter model that checks each section's description, gets only text "
+            "(empty = the chat's own model)", lambda: wx.TextCtrl(self, value=config.section_reviewer_model))
         self.heights = sorted({*MAX_HEIGHT_CHOICES, config.youtube_max_height})
-        self.youtube_quality = wx.Choice(self, choices=youtube_quality_labels(self.heights))
+        self.youtube_quality = labeled("YouTube quality",
+                                       lambda: wx.Choice(self, choices=youtube_quality_labels(self.heights)))
         self.youtube_quality.SetSelection(self.heights.index(config.youtube_max_height))
-        self.download_dir = wx.DirPickerCtrl(self, path=config.download_dir or str(default_download_dir()),
-                                             style=wx.DIRP_USE_TEXTCTRL | wx.DIRP_DIR_MUST_EXIST)
+        self.download_dir = labeled("Download folder", lambda: wx.DirPickerCtrl(
+            self, path=config.download_dir or str(default_download_dir()),
+            style=wx.DIRP_USE_TEXTCTRL | wx.DIRP_DIR_MUST_EXIST))
         self.filename_fields = config.filename_fields
-        self.filename_button = wx.Button(self, label="File name…")
+        self.filename_button = labeled("Downloaded file name", lambda: wx.Button(self, label="File name…"))
         self.filename_button.Bind(wx.EVT_BUTTON, self._on_filename)
-        self.profiles = config.profiles
-        self.profiles_button = wx.Button(self, label="Prompt profiles…")
-        self.profiles_button.Bind(wx.EVT_BUTTON, self._on_profiles)
-        # Off: openrouter/auto may pick a model that cannot hear, which then gets a transcript instead.
-        self.audio_only = wx.CheckBox(self, label="With openrouter/auto, use only models that hear the video's sound")
-        self.audio_only.SetValue(config.audio_only_auto)
-        self.transcribe = wx.Choice(self, choices=[TRANSCRIBE_LABELS[mode] for mode in TRANSCRIBE_MODES])
-        self.transcribe.SetSelection(TRANSCRIBE_MODES.index(config.transcribe))
         self.youtube_cookies = config.youtube_cookies
-        self.cookies_button = wx.Button(self)
+        self.cookies_button = labeled("YouTube sign-in", lambda: wx.Button(self))
         self._show_cookies()
         self.cookies_button.Bind(wx.EVT_BUTTON, self._on_cookies)
+        self.profiles = config.profiles
+        self.profiles_button = labeled("Prompt profiles", lambda: wx.Button(self, label="Prompt profiles…"))
+        self.profiles_button.Bind(wx.EVT_BUTTON, self._on_profiles)
+        # Off: openrouter/auto may pick a model that cannot hear, which then gets a transcript instead.
+        self.audio_only = labeled("Sound", lambda: wx.CheckBox(
+            self, label="With openrouter/auto, use only models that hear the video's sound"))
+        self.audio_only.SetValue(config.audio_only_auto)
+        self.transcribe = labeled(
+            "Transcript of the speech in new chats (through OpenRouter and ElevenLabs)",
+            lambda: wx.Choice(self, choices=[TRANSCRIBE_LABELS[mode] for mode in TRANSCRIBE_MODES]))
+        self.transcribe.SetSelection(TRANSCRIBE_MODES.index(config.transcribe))
         self.ignored_providers, self.excluded_models = config.ignored_providers, config.excluded_models
-        self.exclusions_button = wx.Button(self)
+        self.exclusions_button = labeled("Providers and models", lambda: wx.Button(self))
         self._show_exclusions()
         self.exclusions_button.Bind(wx.EVT_BUTTON, self._on_exclusions)
+        # The size check is a checkbox and a button under one label; the label comes right before the checkbox.
+        form.Add(wx.StaticText(self, label="Video size"), 0, wx.ALIGN_CENTER_VERTICAL)
         self.check_size = wx.CheckBox(self, label=f"Ask before a chat starts with a video larger than "
                                                   f"{megabytes(SIZE_LIMIT)} once sent (off: such videos can fail)")
         self.check_size.SetValue(config.check_video_size)
@@ -398,22 +421,10 @@ class SettingsDialog(wx.Dialog):
         size_row = wx.BoxSizer(wx.VERTICAL)
         size_row.Add(self.check_size, 0, wx.BOTTOM, 4)
         size_row.Add(self.reset_skipped, 0)
-        for label, control in (("Provider for new chats", self.provider), ("OpenRouter model", self.model),
-                               ("OpenRouter API key", self.api_key),
-                               ("llama.cpp server URL, e.g. http://host:8080/v1/chat/completions", self.llama_cpp_url),
-                               ("llama.cpp model (optional)", self.llama_cpp_model),
-                               ("llama.cpp API key (optional)", self.llama_cpp_api_key),
-                               (sections_label, self.llama_cpp_sections),
-                               (reviewer_label, self.section_reviewer),
-                               ("YouTube quality", self.youtube_quality), ("Download folder", self.download_dir),
-                               ("Downloaded file name", self.filename_button), ("YouTube sign-in", self.cookies_button),
-                               ("Prompt profiles", self.profiles_button), ("Sound", self.audio_only),
-                               ("Transcript of the speech in new chats (through OpenRouter and ElevenLabs)",
-                                self.transcribe),
-                               ("Providers and models", self.exclusions_button), ("Video size", size_row),
-                               (tool_rounds_label, self.max_tool_rounds)):
-            form.Add(wx.StaticText(self, label=label), 0, wx.ALIGN_CENTER_VERTICAL)
-            form.Add(control, 1, wx.EXPAND)
+        form.Add(size_row, 1, wx.EXPAND)
+        # A text field avoids the platform-dependent upper bound of a native spin control.
+        self.max_tool_rounds = labeled("Maximum tool rounds per answer (0 disables tools)",
+                                       lambda: wx.TextCtrl(self, value=str(config.max_tool_rounds)))
         help_text = wx.StaticText(self, label="The keys are stored in the local application configuration. "
                                               "OPENROUTER_API_KEY takes precedence. Each chat keeps the provider it "
                                               "started with; the OpenRouter key is never sent to the llama.cpp server.")

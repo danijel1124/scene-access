@@ -42,6 +42,37 @@ def test_settings_keep_the_profiles_and_the_profile_chosen_last():
         app.Destroy()
 
 
+def test_every_settings_field_has_its_label_right_before_it_for_the_screen_reader():
+    import sys
+    app = wx.App(False)
+    frame = wx.Frame(None)
+    try:
+        dialog = SettingsDialog(frame, AppConfig())
+        children = list(dialog.GetChildren())
+        fields = (dialog.provider, dialog.model, dialog.api_key, dialog.llama_cpp_url, dialog.llama_cpp_model,
+                  dialog.llama_cpp_api_key, dialog.llama_cpp_sections, dialog.section_reviewer,
+                  dialog.youtube_quality, dialog.download_dir, dialog.filename_button, dialog.cookies_button,
+                  dialog.profiles_button, dialog.audio_only, dialog.transcribe, dialog.exclusions_button,
+                  dialog.check_size, dialog.max_tool_rounds)
+        for field in fields:
+            before = children[children.index(field) - 1]
+            assert isinstance(before, wx.StaticText), (field, before)
+        assert children[children.index(dialog.llama_cpp_sections) - 1].GetLabel().startswith("llama.cpp: describe")
+        if sys.platform == "win32":
+            # What a screen reader reads: the window right before the field in Windows' own order.
+            import ctypes
+            from ctypes import wintypes
+            get_window = ctypes.windll.user32.GetWindow
+            get_window.argtypes, get_window.restype = (wintypes.HWND, wintypes.UINT), wintypes.HWND
+            for field in fields:
+                label = children[children.index(field) - 1]
+                assert get_window(field.GetHandle(), 3) == label.GetHandle(), field  # 3: GW_HWNDPREV
+        dialog.Destroy()
+    finally:
+        frame.Destroy()
+        app.Destroy()
+
+
 def test_exclusions_dialog_toggles_providers_and_adds_and_removes_models():
     app = wx.App(False)
     frame = wx.Frame(None)
