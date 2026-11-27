@@ -77,7 +77,9 @@ def measure(client: Any, session: VideoSession, duration: float, control: Reques
     text = {"type": "text", "text": "."}
     video = {"type": "video_url", "video_url": {"url": "data:video/mp4;base64," + base64.b64encode(data).decode()}}
     bare = replace(session, tools=[])
-    options = {"max_tokens": 1, "chat_template_kwargs": {"enable_thinking": False}}
+    # Without the server's prompt cache: sent again, the sample would come from it, and if its tokens counted only
+    # the new ones, a second of video would seem to take fewer.
+    options = {"max_tokens": 1, "chat_template_kwargs": {"enable_thinking": False}, "cache_prompt": False}
 
     def tokens(content: list[dict[str, Any]]) -> int:
         turn = client.run_turn(bare, [{"role": "user", "content": content}], lambda *_: None, None, options,

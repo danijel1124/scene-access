@@ -133,7 +133,8 @@ def test_the_sample_is_ten_seconds_cut_like_a_section_with_a_one_token_answer_an
     assert with_video["messages"][0]["content"][0]["type"] == "video_url"
     assert [part["type"] for part in text_alone["messages"][0]["content"]] == ["text"]
     for request in server.requests:
-        assert request["routing"] == {"max_tokens": 1, "chat_template_kwargs": {"enable_thinking": False}}
+        assert request["routing"] == {"max_tokens": 1, "chat_template_kwargs": {"enable_thinking": False},
+                                      "cache_prompt": False}
         assert request["tools"] == [] and request["max_tool_rounds"] == 0
     # Nothing of the sample stays beside the chat.
     assert not [path for path in session.directory.iterdir() if "sample" in path.name]
