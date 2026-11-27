@@ -134,6 +134,8 @@ YouTube videos are downloaded with [yt-dlp](https://github.com/yt-dlp/yt-dlp) in
 
 When YouTube asks to "confirm you're not a bot", SceneAccess asks where you are signed in to YouTube and tries again with that browser's YouTube cookies; signed in, yt-dlp also gets more video information. Firefox works directly. Chrome and Edge encrypt their cookies so that yt-dlp cannot read them on Windows, so for them, export a `cookies.txt` file with a browser extension and choose it. **Settings → YouTube sign-in** changes the choice.
 
+Some sites turn away programs that download from them. For those, yt-dlp connects the way a browser does, through `curl_cffi`, which SceneAccess brings along.
+
 ## Configuration and privacy
 
 SceneAccess uses `wx.StandardPaths.GetUserDataDir()` and therefore the native per-user application-data directory of the operating system. No Linux, Windows, or Hermes paths are hard-coded.
