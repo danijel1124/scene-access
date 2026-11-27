@@ -90,7 +90,9 @@ def compare(data_dir: Path, session: VideoSession, models: list[str], out: TextI
             section_seconds: int | None = None, reviewer: str | None = None, runs: int = 1,
             follow_up: str = "") -> None:
     """transcribe sets the copy's transcript mode; empty keeps the chat's. section_seconds describes a longer
-    video in sections of at most that length, as the app does; None keeps the chat's, 0 sends it whole.
+    video in sections of at most that length, as the app does; None keeps the chat's. 0 sends it whole through
+    OpenRouter; a llama.cpp server gets sections as long as one request takes (section_length.py), at most
+    section_seconds long if that is more than 0.
     reviewer is the OpenRouter model that checks the sections; None keeps the one in Settings, "same" the
     model that wrote them. runs repeats each model's answer, each time as a new chat; follow_up is asked after
     each answer, with it as the chat so far, as the app sends a later question."""
@@ -110,7 +112,7 @@ def compare(data_dir: Path, session: VideoSession, models: list[str], out: TextI
                        section_seconds=session.section_seconds if section_seconds is None else section_seconds)
         print(f"{session.title} | transcript mode {copy.transcribe}, {session.transcript_state} | "
               f"system prompt updated: {copy.system_prompt != session.system_prompt} | "
-              f"sections: {copy.section_seconds or 'none'}"
+              f"sections: {copy.section_seconds or 'none'} (llama.cpp: {copy.section_seconds or 'no'} upper bound)"
               + (f", checked by {config.section_reviewer_model or 'the same model'}" if copy.section_seconds else ""),
               file=out)
         for name in models:
@@ -150,7 +152,7 @@ def compare_one(config: AppConfig, catalog: ModelCatalog, session: VideoSession,
     try:
         # As the app decides, but no transcript is made: compare works on a copy of the chat.
         request = answering.prepare(config, catalog, session, session.initial_question, initial=True,
-                                    openrouter_key=openrouter_key)
+                                    openrouter_key=openrouter_key, on_event=step)
         if request.sectioned:
             sent = request.session.sends_transcript
         else:
@@ -162,7 +164,9 @@ def compare_one(config: AppConfig, catalog: ModelCatalog, session: VideoSession,
             print("The transcript mode asks for a transcript the chat does not have; compare makes none.", file=out)
         # A model on a llama.cpp server that hears gets the sound as a track of its own, as in the app.
         track = " (sound sent as a track)" if request.hears and request.llama_cpp else ""
-        print(f"\n===== {name} | hears: {request.hears}{track} | transcript sent: {sent} =====", file=out, flush=True)
+        cut = f" | sections of {request.session.section_seconds} s" if request.sectioned else ""
+        print(f"\n===== {name} | hears: {request.hears}{track} | transcript sent: {sent}{cut} =====", file=out,
+              flush=True)
         started = time.monotonic()
         # The step that splits the answer into moments is streamed too, under labels of its own.
         turn, runner = answering.answer(request, on_event=step, on_delta=piece,
@@ -223,7 +227,8 @@ def main(argv: list[str] | None = None, out: TextIO | None = None) -> int:
     compare_parser.add_argument("--transcribe", choices=TRANSCRIBE_MODES,
                                 help="transcript mode for this comparison only (default: the chat's)")
     compare_parser.add_argument("--sections", type=int, metavar="SECONDS",
-                                help="describe a longer video in sections of at most this many seconds (0: whole)")
+                                help="describe a longer video in sections of at most this many seconds (0: whole "
+                                     "through OpenRouter; on llama.cpp as long as one request takes)")
     compare_parser.add_argument("--reviewer", metavar="MODEL",
                                 help=f"OpenRouter model that checks the sections (default: Settings; {SAME_REVIEWER} "
                                      "for the model that wrote them)")

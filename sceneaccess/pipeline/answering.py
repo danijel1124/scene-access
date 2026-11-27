@@ -23,6 +23,7 @@ from .hearing import model_hears, wants_transcript, with_sound
 from .language import other_language
 from .moments import split_into_moments
 from .section_cuts import cut_sections, needs_sections, section_sound, video_duration
+from .section_length import with_section_length
 from .section_review import Reviewer
 from .sections import describe_in_sections
 from .tools import ToolRunner, provider_tools
@@ -98,10 +99,11 @@ class Request:
 
 def prepare(config: AppConfig, catalog: ModelCatalog, session: VideoSession, question: str, *, initial: bool,
             openrouter_key: str | None, control: RequestControl | None = None,
-            transcript_step: TranscriptStep | None = None) -> Request:
+            transcript_step: TranscriptStep | None = None, on_event: EventHandler | None = None) -> Request:
     """Decides how question is answered. session is the chat as stored, with its history for a later question.
     transcript_step makes or skips the transcript when the chat's mode leaves it to the model answering now; the
-    command line, which never makes one, passes None."""
+    command line, which never makes one, passes None. on_event gets the step that measures a video for a
+    llama.cpp server."""
     client, openrouter = clients(config, session.provider, openrouter_key, control)
     # A chat on "default" asks the model that is in Settings now.
     session = replace(session, model=session.model or config.model_for(session.provider))
@@ -110,15 +112,29 @@ def prepare(config: AppConfig, catalog: ModelCatalog, session: VideoSession, que
     # providers or router to choose from.
     options = {} if llama_cpp else routing(session.model, session.audio_only, catalog, config.ignored_providers,
                                            config.excluded_models)
-    # A video too long for the model is described in sections, also when a stopped description of the first
-    # question is sent again; later questions then get the descriptions, not the video.
-    duration = video_duration(session) if initial and session.section_seconds else 0.0
-    sectioned = initial and needs_sections(session, duration)
     text_only = not initial and session.described_in_sections
     # Asked anew each time: the server may run another model by now.
     provider_catalog = llama_cpp_catalog(config.llama_cpp_url) if llama_cpp else catalog
     hears = model_hears(session, provider_catalog) and not text_only
-    served = provider_catalog.model_ids() if llama_cpp and sectioned else []
+    served = provider_catalog.model_ids() if llama_cpp and initial else []
+    served_model = served[0] if len(served) == 1 else ""
+    # A video too long for the model is described in sections, also when a stopped description of the first
+    # question is sent again; later questions then get the descriptions, not the video. On a llama.cpp server
+    # the sections are as long as one request takes (section_length.py).
+    duration = 0.0
+    if initial and (session.section_seconds or llama_cpp):
+        try:
+            duration = video_duration(session)
+        except RequestCancelled:
+            raise
+        except Exception:
+            # Without its length a video cannot be cut; one the chat asks to cut fails, another goes whole.
+            if session.section_seconds:
+                raise
+    if duration and llama_cpp:
+        session = with_section_length(client, session, duration, config.llama_cpp_url, hears=hears,
+                                      model_name=served_model, control=control, on_event=on_event)
+    sectioned = initial and needs_sections(session, duration)
     sound = []
     if hears and llama_cpp and not sectioned:
         # The server ignores a video's sound, so a model that hears gets it as a track of its own. Without one, it
@@ -153,7 +169,7 @@ def prepare(config: AppConfig, catalog: ModelCatalog, session: VideoSession, que
     return Request(config=config, session=session, question=question, initial=initial, client=client,
                    openrouter=openrouter, options=options, search_options=search_options, messages=messages,
                    sectioned=sectioned, duration=duration, hears=hears,
-                   served_model=served[0] if len(served) == 1 else "", reviewer=reviewer, control=control)
+                   served_model=served_model, reviewer=reviewer, control=control)
 
 
 def answer(request: Request, *, on_event: EventHandler | None = None, on_delta: DeltaHandler | None = None,

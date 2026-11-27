@@ -33,7 +33,8 @@ def video_duration(session: VideoSession) -> float:
 
 
 def needs_sections(session: VideoSession, duration: float) -> bool:
-    """Only a video longer than the chat's section length is described in sections; others go whole."""
+    """Only a video longer than the chat's section length is described in sections; others go whole. For a
+    llama.cpp chat, section_length.py has set that length for the request."""
     return session.section_seconds > 0 and duration > session.section_seconds
 
 
@@ -53,19 +54,25 @@ def cut_sections(session: VideoSession, duration: float, control: RequestControl
     for index, (start, end) in enumerate(section_bounds(duration, session.section_seconds)):
         path = session.directory / f"{SECTION_FILE_PREFIX}{session.section_seconds}s-{index:03d}.mp4"
         if not path.exists():
-            # Written under another name first, so a failed cut never looks like a finished section.
-            partial = path.with_name(path.stem + ".tmp.mp4")
-            with local_video(session) as video:
-                done = run_ffmpeg(["-ss", f"{start:.3f}", "-i", str(video), "-t", f"{end - start:.3f}",
-                                   "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
-                                   "-c:a", "aac", "-b:a", "96k", "-y", str(partial)], timeout=900,
-                                  **({"control": control} if control else {}))
-            if done.returncode != 0 or not partial.exists():
-                partial.unlink(missing_ok=True)
-                raise RuntimeError(done.stderr.strip() or f"ffmpeg could not cut section {index + 1}.")
-            partial.replace(path)
+            cut_part(session, start, end, path, control, f"section {index + 1}")
         sections.append(Section(index, start, end, path))
     return sections
+
+
+def cut_part(session: VideoSession, start: float, end: float, path: Path, control: RequestControl | None = None,
+             name: str = "a part of the video") -> None:
+    """The video from start to end as path, encoded as every section is. Written under another name first, so a
+    failed cut never looks like a finished one."""
+    partial = path.with_name(path.stem + ".tmp.mp4")
+    with local_video(session) as video:
+        done = run_ffmpeg(["-ss", f"{start:.3f}", "-i", str(video), "-t", f"{end - start:.3f}",
+                           "-c:v", "libx264", "-preset", "veryfast", "-crf", "23", "-pix_fmt", "yuv420p",
+                           "-c:a", "aac", "-b:a", "96k", "-y", str(partial)], timeout=900,
+                          **({"control": control} if control else {}))
+    if done.returncode != 0 or not partial.exists():
+        partial.unlink(missing_ok=True)
+        raise RuntimeError(done.stderr.strip() or f"ffmpeg could not cut {name}.")
+    partial.replace(path)
 
 
 def section_sound(session: VideoSession, section: Section,

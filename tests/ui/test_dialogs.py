@@ -57,7 +57,7 @@ def test_every_settings_field_has_its_label_right_before_it_for_the_screen_reade
         for field in fields:
             before = children[children.index(field) - 1]
             assert isinstance(before, wx.StaticText), (field, before)
-        assert children[children.index(dialog.llama_cpp_sections) - 1].GetLabel().startswith("llama.cpp: describe")
+        assert children[children.index(dialog.llama_cpp_sections) - 1].GetLabel().startswith("llama.cpp: longer videos")
         if sys.platform == "win32":
             # What a screen reader reads: the window right before the field in Windows' own order.
             import ctypes

@@ -106,6 +106,20 @@ class ModelCatalog:
         return sorted(chosen)
 
 
+def llama_cpp_props(url: str, opener: Callable[..., Any] | None = None) -> dict[str, Any]:
+    """What the user's llama.cpp server says about itself under /props, e.g. its context and model file; empty if
+    it does not answer. The server has /props only at its root, not under /v1 like the chat endpoint."""
+    try:
+        models = urlsplit(api_url(url, "models"))
+        root = models.path[:-len("models")].rstrip("/")
+        root = root[:-len("/v1")] if root.endswith("/v1") else root
+        with (opener or urlopen)(Request(urlunsplit((models.scheme, models.netloc, root + "/props", "", ""))),
+                                 timeout=5) as response:
+            return json.loads(response.read().decode("utf-8"))
+    except Exception:
+        return {}
+
+
 def llama_cpp_catalog(url: str) -> ModelCatalog:
     """The model list of the user's llama.cpp server. A switched-off server must not hold anything up for long."""
     return ModelCatalog(url, opener=lambda request, timeout: urlopen(request, timeout=5))

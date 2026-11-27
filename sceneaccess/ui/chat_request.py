@@ -143,7 +143,7 @@ class ChatRequestMixin:
             try:
                 request = answering.prepare(config, catalog, self.store.get_session(session_id, OWNER_ID), question,
                                             initial=initial, openrouter_key=openrouter_key, control=control,
-                                            transcript_step=transcript_step)
+                                            transcript_step=transcript_step, on_event=on_event)
                 turn, runner = answering.answer(
                     request, on_event=on_event, on_delta=on_delta,
                     save_sections=lambda progress: self.store.save_sections(session_id, OWNER_ID, progress))

@@ -375,7 +375,8 @@ class SettingsDialog(wx.Dialog):
         self.llama_cpp_api_key = labeled("llama.cpp API key (optional)", lambda: wx.TextCtrl(
             self, value=config.llama_cpp_api_key, style=wx.TE_PASSWORD))
         self.llama_cpp_sections = labeled(
-            "llama.cpp: describe longer videos in sections of at most this many seconds (0 = whole video)",
+            "llama.cpp: longer videos go in sections as long as one request takes, at most this many seconds "
+            "(0 = no upper bound)",
             lambda: wx.TextCtrl(self, value=str(config.llama_cpp_section_seconds)))
         self.section_reviewer = labeled(
             "Sections: OpenRouter model that checks each section's description, gets only text "

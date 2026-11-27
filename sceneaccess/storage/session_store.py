@@ -167,7 +167,8 @@ class VideoSession:
     # When the chat makes a transcript and sends it to the model (see TRANSCRIBE_MODES), chosen per chat.
     transcribe: str = TRANSCRIBE_AUTO
     # A video longer than this many seconds is described in sections of at most this length, for a model that
-    # takes only short videos or sound; 0 sends the whole video. Fixed when the chat starts.
+    # takes only short videos or sound; 0 sends the whole video. Fixed when the chat starts. For a llama.cpp chat it
+    # is an upper bound (0: none), and pipeline/section_length.py sets the length for each first request.
     section_seconds: int = 0
     # The descriptions of the sections so far and what they were made for (see sections.py); None before any.
     sections: dict[str, Any] | None = None
